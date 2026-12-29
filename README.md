@@ -3,7 +3,7 @@
 Reads your BBS's message areas as conversations: every reply sits under the post it answers, across FTN, QWK and local areas.
 JavaScript, no build step, runs inside Synchronet for any 80x24 (or larger) ANSI terminal.
 
-![The conversations of a DOVE-Net area, newest first, with unread ones marked](screenshot.png)
+![The conversations of a DOVE-Net area, newest first: cyan with something new, blue once read](screenshot.png)
 
 ![An open conversation: each reply under the post it answers, with avatars](screenshot-conversation.png)
 
