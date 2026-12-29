@@ -5,6 +5,8 @@ JavaScript, no build step, runs inside Synchronet for any 80x24 (or larger) ANSI
 
 ![The conversations of a DOVE-Net area, newest first, with unread ones marked](screenshot.png)
 
+![An open conversation: each reply under the post it answers, with avatars](screenshot-conversation.png)
+
 - **Networks, areas, conversations, posts.** Counts of new posts at every level; the newest activity comes first.
 - **Threads from reply links**, and from subjects where a network drops the links.
 - **Read marking per post.** Synchronet's own new-message pointer moves up past what was read, so the stock new-message scan stays right.
