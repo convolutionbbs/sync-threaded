@@ -131,12 +131,12 @@ function syncTheme() {
 	if (SHELL && SHELL.themeKey() != THEME.key) applyTheme(convolutionTheme(SHELL.themeKey()));
 }
 
-// One list row: the mark and name (brighter when there is something new), then the columns [colour, text], a blank before each.
+// One list row: the mark and name (dim once everything in it is read), then the columns [colour, text], a blank before each.
 // The selected row is one bar in its own colour.
 function listCells(w, sel, fresh, name, cols) {
 	var tail = "", used = 2;
 	cols.forEach(function (c) { tail += (sel ? "" : c[0]) + " " + c[1]; used += 1 + c[1].length; });
-	return (fresh ? (sel ? "" : C.newMark) + "\xFE " : "  ") + (sel ? "" : fresh ? C.from : C.row) + fit(name, w - 1 - used) + tail;
+	return (fresh ? (sel ? "" : C.newMark) + "\xFE " : "  ") + (sel ? "" : fresh ? C.row : C.dim) + fit(name, w - 1 - used) + tail;
 }
 // Generic lightbar list. opts: {crumbs, items, row(item, width, selected) -> string, enter(idx), empty,
 // header(width), keys (key set name, default "list"), canPost, onKey(key, idx)}.

@@ -157,6 +157,14 @@ test("list columns line up under their headings", function () {
 	});
 });
 
+test("a list name is in the row colour while something in it is new, dim once all is read, plain on the selected row", function () {
+	var box = run(["q"]).box, C = box.C;
+	assert.notStrictEqual(C.row, C.dim);
+	assert.ok(box.listCells(79, false, 1, "Name", []).indexOf(C.row + "Name") > 0);
+	assert.ok(box.listCells(79, false, 0, "Name", []).indexOf(C.dim + "Name") > 0);
+	assert.ok(box.listCells(79, true, 1, "Name", []).indexOf("\x01") < 0);
+});
+
 // Scrolling: every key press moves the text by its lines and nothing else; the highlighted post (its header has the box corner) follows.
 var UP = "\x1e", PGDN = "\x0e", END = "\x05", HOME = "\x02";
 function views(keys, bodies, screen) {
