@@ -3,6 +3,8 @@
 Reads your BBS's message areas as conversations: every reply sits under the post it answers, across FTN, QWK and local areas.
 JavaScript, no build step, runs inside Synchronet for any 80x24 (or larger) ANSI terminal.
 
+![The conversations of a DOVE-Net area, newest first, with unread ones marked](screenshot.png)
+
 - **Networks, areas, conversations, posts.** Counts of new posts at every level; the newest activity comes first.
 - **Threads from reply links**, and from subjects where a network drops the links.
 - **Read marking per post.** Synchronet's own new-message pointer moves up past what was read, so the stock new-message scan stays right.
