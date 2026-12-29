@@ -131,6 +131,13 @@ function syncTheme() {
 	if (SHELL && SHELL.themeKey() != THEME.key) applyTheme(convolutionTheme(SHELL.themeKey()));
 }
 
+// One list row: the mark and name (brighter when there is something new), then the columns [colour, text], a blank before each.
+// The selected row is one bar in its own colour.
+function listCells(w, sel, fresh, name, cols) {
+	var tail = "", used = 2;
+	cols.forEach(function (c) { tail += (sel ? "" : c[0]) + " " + c[1]; used += 1 + c[1].length; });
+	return (fresh ? (sel ? "" : C.newMark) + "\xFE " : "  ") + (sel ? "" : fresh ? C.from : C.row) + fit(name, w - 1 - used) + tail;
+}
 // Generic lightbar list. opts: {crumbs, items, row(item, width, selected) -> string, enter(idx), empty,
 // header(width), keys (key set name, default "list"), canPost, onKey(key, idx)}.
 // Returns when Esc (or Q) is pressed, or "reload" when enter()/onKey() return "reload".
@@ -190,9 +197,7 @@ function groupScreen() {
 			var d = clean(it.grp.description), name = clean(it.grp.name);
 			if (d.toLowerCase() != name.toLowerCase()) name = fit(name, 16) + " " + d;
 			var nw = it.fresh ? (it.fresh >= 10000 ? "9999+" : String(it.fresh)) : "";
-			var tail = rfit(String(it.areas), 6) + " " + rfit(nw, 6) + "  " + fit(it.last ? convoShortDate(it.last) : "", 8);
-			var mark = it.fresh ? (sel ? "\xFE " : C.newMark + "\xFE " + C.row) : "  ";
-			return mark + fit(name, w - 4 - tail.length) + " " + tail;
+			return listCells(w, sel, it.fresh, name, [[C.body, rfit(String(it.areas), 6)], [C.newMark, rfit(nw, 6)], [C.date, " " + fit(it.last ? convoShortDate(it.last) : "", 8)]]);
 		},
 		enter: function (i) { areaScreen(items[i]); groupStats(items[i]); }
 	});
@@ -227,9 +232,7 @@ function areaScreen(g) {
 		header: function (w) { var t = rfit("posts", 7) + " " + rfit("new", 5) + "  " + fit("latest", 8); return "  " + fit("Area", w - 4 - t.length) + " " + t; },
 		row: function (it, w, sel) {
 			var nw = it.fresh ? (it.fresh >= 1000 ? "999+" : String(it.fresh)) : "";
-			var tail = rfit(String(it.total), 7) + " " + rfit(nw, 5) + "  " + fit(it.last ? convoShortDate(it.last) : "", 8);
-			var mark = it.fresh ? (sel ? "\xFE " : C.newMark + "\xFE " + C.row) : "  ";
-			return mark + fit(it.sub.name, w - 4 - tail.length) + " " + tail;
+			return listCells(w, sel, it.fresh, it.sub.name, [[C.body, rfit(String(it.total), 7)], [C.newMark, rfit(nw, 5)], [C.date, " " + fit(it.last ? convoShortDate(it.last) : "", 8)]]);
 		},
 		enter: function (i) {
 			threadListScreen(g, items[i]);
@@ -304,9 +307,8 @@ function threadListScreen(g, a) {
 		header: function (w) { var t = rfit("re", 4) + " " + fit("last reply by", 16) + " " + fit("date", 8); return "  " + fit("Conversation", w - 4 - t.length) + " " + t; },
 		row: function (t, w, sel) {
 			var replies = t.posts.length - 1;
-			var tail = rfit(replies ? String(replies) : "", 4) + " " + fit(t.last.from, 16) + " " + fit(convoShortDate(t.last.t), 8);
-			var mark = t.newCount ? (sel ? "\xFE " : C.newMark + "\xFE " + C.row) : "  ";
-			return mark + fit(t.root.subject || "(no subject)", w - 4 - tail.length) + " " + tail;
+			return listCells(w, sel, t.newCount, t.root.subject || "(no subject)",
+				[[C.body, rfit(replies ? String(replies) : "", 4)], [C.quote, fit(t.last.from, 16)], [C.date, fit(convoShortDate(t.last.t), 8)]]);
 		},
 		enter: open
 	}; }
@@ -384,12 +386,12 @@ function avatarRows(h) {
 function beside(text, pic, width) {
 	return text + "\x01n" + convoRepeat(" ", Math.max(0, width - AVATAR_W - convoVis(text).length)) + pic + "\x01n";
 }
-// The rows of a post with its avatar at the right, at the first line from where six rows leave room for it: at the top, or
+// The rows of a text post, with its avatar (if any) at the right, at the first line from where six rows leave room for it: at the top, or
 // beside the author's own words under a wide quote; else beside the short end of a wrapped line, or below the text.
-function bodyWithAvatar(p, width) {
-	if (!p.avatar) return null;
-	var wrapped = convoWrap(p.lines, width);
-	return avatarAt(p.lines, p.avatar, width, 80) || avatarAt(wrapped, p.avatar, width, width) || wrapped.concat(rowsBeside([], 0, p.avatar, width));
+function bodyRows(p, width) {
+	var lines = convoJoin(p.lines, width), wrapped = convoWrap(lines, width);
+	if (!p.avatar) return wrapped;
+	return avatarAt(lines, p.avatar, width, CONVO_AUTHOR_WIDTH) || avatarAt(wrapped, p.avatar, width, width) || wrapped.concat(rowsBeside([], 0, p.avatar, width));
 }
 function avatarAt(lines, avatar, width, whole) {
 	for (var i = 0; i < lines.length; i++) {
@@ -405,11 +407,8 @@ function rowsBeside(lines, start, avatar, width, whole) {
 	var rows = [], room = width - AVATAR_ROOM;
 	for (var i = start; i < lines.length; i++) {
 		var first = rows.length < AVATAR_H, len = convoVis(lines[i]).length;
-		if (first && len > room && (len <= whole || convoVis(lines[i]).split(" ").some(function (word) { return word.length > room; }))) return null;
-		var part = convoWrap([lines[i]], first ? room : width), left = AVATAR_H - rows.length;
-		// a paragraph longer than the picture goes on at full width below it
-		if (first && part.length > left && !convoIsQuote(lines[i])) part = part.slice(0, left).concat(convoWrap([part.slice(left).join(" ")], width));
-		rows = rows.concat(part);
+		if (first && len > room && (len <= whole || convoVis(lines[i]).split(" ").some(function (word) { return word.length > room - convoQuotePrefix(lines[i]).length; }))) return null;
+		rows = rows.concat(convoWrap([lines[i]], width, AVATAR_H - rows.length, room));     // a paragraph longer than the picture goes on at full width
 	}
 	while (rows.length < AVATAR_H) rows.push("");
 	for (var i = 0; i < AVATAR_H; i++) rows[i] = beside(rows[i], avatar[i], width);
@@ -425,7 +424,7 @@ function layout(posts, width) {
 		if (i) lines.push({ post: -1, kind: "sep", pad: convoRepeat("  ", posts[i - 1].indent) });
 		p.first = lines.length;
 		lines.push({ post: i, kind: "hdr", pad: pad });
-		var body = p.art ? p.lines : bodyWithAvatar(p, bw) || convoWrap(p.lines, bw);   // art: full width from column 1, never wrapped
+		var body = p.art ? p.lines : bodyRows(p, bw);   // art: full width from column 1, never wrapped
 		if (!body.length) body = [""];            // so every post is at least two lines: see readLine()
 		for (var j = 0; j < body.length; j++) lines.push({ post: i, kind: p.art ? "art" : "body", pad: pad, text: body[j] });
 		p.last = lines.length - 1;
@@ -640,7 +639,7 @@ function postScreen(crumbs, posts, i, code, ptr) {
 			for (var a = 0; a < AVATAR_H; a++) head[a] = beside(head[a] || "", p.avatar[a], w);
 		}
 		head.push(C.dim + convoRepeat("\xC4", w));
-		var body = convoWrap(p.full, w), all = head.length + body.length;
+		var body = convoWrap(convoJoin(p.full, w), w), all = head.length + body.length;
 		if (top > Math.max(0, all - view)) top = Math.max(0, all - view);
 		titleBar(crumbs);
 		for (var r = 0; r < view; r++) {

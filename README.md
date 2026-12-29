@@ -12,6 +12,7 @@ JavaScript, no build step, runs inside Synchronet for any 80x24 (or larger) ANSI
 - **Read marking per post.** Synchronet's own new-message pointer moves up past what was read, so the stock new-message scan stays right.
 - **ANSI art drawn inside the conversation**, in colour, and full-screen through the BBS's own display.
 - **Reply and new post** through Synchronet's own `bbs.post_msg()` and the caller's own editor, so network control lines are Synchronet's.
+- **Text wrapped to fit.** Lines another editor wrapped too wide become even paragraphs; quotes keep their level, lists and tables stay.
 - **Avatars** from Synchronet's own avatar library, beside the first text that leaves room, else below it; top right in the full-screen view.
 - **Five colour themes**, saved per caller. F1 shows the keys on every screen.
 

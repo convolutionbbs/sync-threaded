@@ -290,29 +290,68 @@ function convoActive(s) {
 	return st;
 }
 
+// The quote prefix of a line: "> ", "AB> ", also nested ("> > ", " AB> CD> "); "" without one.
+function convoQuotePrefix(line) { return (convoVis(line).match(/^(?:\s*[A-Za-z]{0,3}>)+\s*/) || [""])[0]; }
+// A line without its first n visible characters; colour codes stay.
+function convoSkip(line, n) {
+	for (var i = 0, codes = ""; i < line.length; i++) {
+		if (line.charAt(i) == "\x01") { codes += line.substr(i++, 2); continue; }
+		if (n-- <= 0) break;
+	}
+	return codes + line.substr(i);
+}
+// Paragraphs whose lines are too wide for width become one line each, so that wrapping gives an even paragraph instead of a
+// leftover word or two under every line. Only line breaks an 80-column editor made go: the next line is plain text at the same quote level,
+// and its first word had no room on this line. Lists, headings, indented lines, tables, drawings, tear lines and short lines stay.
+var CONVO_AUTHOR_WIDTH = 80;
+function convoJoin(lines, width) {
+	function read(line) {
+		var pre = convoQuotePrefix(line), all = convoTrimEnd(convoVis(line));
+		return { pre: pre, level: pre.replace(/\s/g, ""), text: all.substr(pre.length), len: all.length };
+	}
+	function plain(l) { return l.len <= CONVO_AUTHOR_WIDTH && !/\S {3,}\S|[\xB0-\xDF]/.test(l.text); }
+	for (var i = 0, out = []; i < lines.length; i++) {
+		var line = convoTrimEnd(lines[i]), last = read(line), widest = last.len;
+		if (last.len > width && plain(last)) for (; i + 1 < lines.length; i++) {
+			var next = read(lines[i + 1]);
+			if (!plain(next) || next.level != last.level || (!next.level && /^\s/.test(next.text))) break;
+			if (!/^["'(\[$]?[A-Za-z0-9\x80-\xA5]/.test(next.text) || /^\(?\w{1,3}[.)]\s|^\w+( \w+)?:$/.test(next.text)) break;     // "1. ", "a) ", "Log Message:"
+			if (last.len + 1 + next.text.split(" ")[0].length <= widest) break;                                     // the author's own line break
+			line += " " + convoTrimEnd(convoSkip(lines[i + 1], next.pre.length));
+			last = next; widest = Math.max(widest, last.len);
+		}
+		out.push(line);
+	}
+	return out;
+}
+
 // Word-wrap lines to width, counting only visible characters. Keeps quote prefixes ("> ", "AB> ") and the colour
 // in effect on wrapped continuation lines.
-function convoWrap(lines, width) {
+// The first `narrow` rows can be only `room` wide (text beside a picture).
+function convoWrap(lines, width, narrow, room) {
 	var out = [];
+	width = Math.max(1, width);
 	for (var i = 0; i < lines.length; i++) {
-		var line = convoTrimEnd(lines[i]);
-		if (convoVis(line).length <= width) { out.push(line); continue; }
-		var m = convoVis(line).match(/^(\s*[A-Za-z]{0,3}>+\s*)/), pre = m && m[1].length < width / 2 ? m[1] : "";
-		while (convoVis(line).length > width) {
-			// raw index to cut at: the last space at or before visible column `width`, else hard at `width`
-			var v = 0, cut = -1, hard = line.length;
-			for (var j = 0; j < line.length; j++) {
+		var line = convoTrimEnd(lines[i]), w = out.length < narrow ? room : width;
+		if (convoVis(line).length <= w) { out.push(line); continue; }
+		var pre = convoQuotePrefix(line), lead = "", pos = 0;
+		if (pre.length >= w / 2) pre = "";
+		for (;;) {
+			// where to cut: the last space at or before visible column w, else hard at w; hard < 0: the rest fits
+			var v = lead ? pre.length : 0, cut = -1, hard = -1;
+			w = out.length < narrow ? room : width;
+			for (var j = pos; j < line.length; j++) {
 				if (line.charAt(j) == "\x01") { j++; continue; }
-				if (v == width) { hard = j; break; }
+				if (v == w) { hard = j; break; }
 				if (line.charAt(j) == " " && v > pre.length) cut = j;
 				v++;
 			}
-			if (cut < 0) cut = hard;
-			var head = convoTrimEnd(line.substr(0, cut));
-			out.push(head);
-			line = convoActive(head) + pre + line.substr(cut).replace(/^\s+/, "");
+			var head = convoTrimEnd(lead + (hard < 0 ? line.substr(pos) : line.substring(pos, cut < 0 ? hard : cut)));
+			if (hard >= 0 || convoVis(head).length) out.push(head);
+			if (hard < 0) break;
+			lead = convoActive(head) + pre;
+			for (pos = cut < 0 ? hard : cut; /\s/.test(line.charAt(pos)); pos++);
 		}
-		if (convoVis(line).length) out.push(line);
 	}
 	return out;
 }

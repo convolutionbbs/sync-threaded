@@ -7,12 +7,22 @@ var F1 = ["\x1b", "O", "P"], F2 = ["\x1b", "O", "Q"], ESC = ["\x1b", ""];     //
 
 // bodies: the lines of each post, "art" = an ANSI post with nothing in it, "plain" = text under an [ANSI] subject, "box" = line drawing under one (default: two one-line posts). A function as key runs first. screens = the rows of the conversation screen before each key.
 function convoRepeatX(s, n) { return Array(n + 1).join(s); }
+// bodies as an 80-column editor wraps them: 78 wide, too wide for the 74 cells of a post
+var W78 = "aaaaaaaaa bbbbbbbbb ccccccccc ddddddddd eeeeeeeee fffffffff ggggggggg hhh one of";
+var BODY = {
+	para: [W78.substr(2), "them is the next line.", "", "New paragraph."],
+	quoted: ["> " + W78.substr(4), "> them is quoted.", ">> " + "deeper", "mine"],
+	quotedlink: ["> " + convoRepeatX("word ", 70) + convoRepeatX("U", 61) + " end"],
+	nested: [" AB> CD> " + W78.substr(10), " AB> CD> them is nested."],
+	list: [W78.substr(2), "- item", W78.substr(2), "1. item", W78.substr(2), "   indented", W78.substr(2), "--- tear", W78.substr(2), "Log Message:"],
+	own: [W78.substr(2), W78.substr(2, 40), "Own line."]
+};
 function run(keys, args, bodies, screen) {
 	var out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
 	var posts = [{ number: 1, attr: 0, type: 0, from: "Ann", to: "All", subject: "Hello", when_written_time: 1790000000, when_imported_time: 1790000000 },
 		{ number: 2, attr: 0, type: 0, from: "Bob", to: "Ann", subject: "Re: Hello", thread_back: 1, when_written_time: 1790000100, when_imported_time: 1790000100 }], stock = [], row = 0, rows = [], screens = [];
 	if (bodies) posts = bodies.map(function (n, i) { return { number: i + 1, attr: 0, type: 0, from: "P" + (i + 1), to: "All", subject: n == "subject" ? convoRepeatX("S", 70) + "end" : /art|plain|box/.test(n) ? "[ANSI] pic" : "Long", thread_back: i ? 1 : 0, when_written_time: 1790000000 + i, when_imported_time: 1790000000 + i }; });
-	function body(i) { if (!bodies) return "body of post " + i + "\r\n"; if (bodies[i - 1] == "art") return "\x1b[0m\r\n"; if (bodies[i - 1] == "box") return "\xDA\xC4\xBF\r\n"; if (bodies[i - 1] == "wide") return convoRepeatX("w", 75) + "\r\n" + convoRepeatX("v", 75) + "\r\n"; if (bodies[i - 1] == "quote") return "> " + convoRepeatX("q", 70) + "\r\n> end\r\n\r\nmy answer\r\nmore\r\n> " + convoRepeatX("q", 70) + "\r\n\r\nand here\r\n"; if (bodies[i - 1] == "link") return convoRepeatX("word ", 5) + convoRepeatX("L", 65) + " end\r\n"; if (bodies[i - 1] == "tail") return convoRepeatX("L", 70) + " " + convoRepeatX("M", 70) + " short end\r\n"; if (bodies[i - 1] == "flow") return convoRepeatX("word ", 90) + "\r\n"; if (bodies[i - 1] == "plain") return "just words\r\n"; var s = ""; for (var n = 1; n <= bodies[i - 1]; n++) s += "p" + i + " line " + n + "\r\n"; return s; }
+	function body(i) { if (!bodies) return "body of post " + i + "\r\n"; if (bodies[i - 1] == "art") return "\x1b[0m\r\n"; if (bodies[i - 1] == "box") return "\xDA\xC4\xBF\r\n"; if (bodies[i - 1] == "wide") return convoRepeatX("w", 75) + "\r\n" + convoRepeatX("v", 75) + "\r\n"; if (bodies[i - 1] == "quote") return "> " + convoRepeatX("q", 70) + "\r\n> end\r\n\r\nmy answer\r\nmore\r\n> " + convoRepeatX("q", 70) + "\r\n\r\nand here\r\n"; if (bodies[i - 1] == "link") return convoRepeatX("word ", 5) + convoRepeatX("L", 65) + " end\r\n"; if (bodies[i - 1] == "tail") return convoRepeatX("L", 70) + " " + convoRepeatX("M", 70) + " short end\r\n"; if (BODY[bodies[i - 1]]) return BODY[bodies[i - 1]].join("\r\n"); if (bodies[i - 1] == "flow") return convoRepeatX("word ", 90) + "\r\n"; if (bodies[i - 1] == "plain") return "just words\r\n"; var s = ""; for (var n = 1; n <= bodies[i - 1]; n++) s += "p" + i + " line " + n + "\r\n"; return s; }
 	function next() { if (!queue.length) throw new Error("the reader wanted more keys than the test gave it"); screens.push(rows.slice()); if (typeof queue[0] == "function") queue.shift()(box); return queue.shift(); }
 	function MsgBase() { this.total_msgs = posts.length; this.last_msg = posts.length; }
 	MsgBase.prototype = { open: function () { return true; }, close: function () {}, get_msg_header: function (byOffset, i) { return Object.assign({}, posts[byOffset ? i : i - 1]); },
@@ -120,6 +130,30 @@ test("a long subject is whole beside the avatar in the full-screen view", functi
 test("every row stays inside 79 cells with avatars", function () {
 	run(["\r", "\r", "\r", DOWN, "\r", ESC, "q"], [], [2, "flow", "wide", 9, "subject"], AV).screens.slice(3).forEach(function (rows) {
 		rows.forEach(function (x, y) { if (y > 1 && y < 24) assert.ok(x.length <= 80, y + ": " + x.length); });
+	});
+});
+
+// Lines too wide for the box: an even paragraph, not a leftover word under every line
+function shown(name) { return views([], [name])[0].text.map(function (x) { return x.replace(/ +$/, ""); }).slice(1).filter(String); }
+test("a paragraph an editor wrapped too wide is wrapped again as one", function () {
+	assert.deepStrictEqual(shown("para").slice(0, 3), [W78.substr(2, 71), "one of them is the next line.", "New paragraph."]);
+	assert.deepStrictEqual(shown("quoted").slice(0, 4), ["> " + W78.substr(4, 69), "> one of them is quoted.", ">> deeper", "mine"]);
+	assert.ok(shown("nested")[1].indexOf("AB> CD> ") == 0 && /of them is nested\.$/.test(shown("nested")[1]), shown("nested").join("|"));
+});
+test("a long link in a quote is never cut in two", function () {
+	assert.ok(new RegExp("> .*U{61} end").test(shown("quotedlink").join("|")), shown("quotedlink").join("|"));
+});
+test("lists, indents, tear lines and the author's own line breaks stay", function () {
+	var t = shown("list");
+	["- item", "1. item", "indented", "--- tear", "Log Message:"].forEach(function (x) { assert.ok(t.indexOf(x) > 0, x + " in " + t.join("|")); });
+	assert.ok(shown("own").indexOf("Own line.") > 0, shown("own").join("|"));
+});
+
+// Lists
+test("list columns line up under their headings", function () {
+	run(["\r", "\r", "q"], [], [1, 1]).screens.slice(0, 3).forEach(function (rows) {
+		var i = 0; while (!/ (latest|date) /.test(rows[i] || "")) i++;
+		assert.strictEqual(rows[i].search(/latest|date/), rows[i + 1].search(/[A-Z][a-z]{2} \d|\d\d\/\d\d/), rows[i] + "|" + rows[i + 1]);
 	});
 });
 
