@@ -18,19 +18,20 @@ var BODY = {
 	own: [W78.substr(2), W78.substr(2, 40), "Own line."]
 };
 function run(keys, args, bodies, screen) {
-	var out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
+	// peeked: how many keys at the front Synchronet has already taken in; after an Esc it takes in the next one, and ungetkeys without "insert" adds behind them
+	var peeked = 0, out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
 	var posts = [{ number: 1, attr: 0, type: 0, from: "Ann", to: "All", subject: "Hello", when_written_time: 1790000000, when_imported_time: 1790000000 },
 		{ number: 2, attr: 0, type: 0, from: "Bob", to: "Ann", subject: "Re: Hello", thread_back: 1, when_written_time: 1790000100, when_imported_time: 1790000100 }], stock = [], row = 0, rows = [], screens = [];
 	if (bodies) posts = bodies.map(function (n, i) { return { number: i + 1, attr: 0, type: 0, from: "P" + (i + 1), to: "All", subject: n == "subject" ? convoRepeatX("S", 70) + "end" : /art|plain|box/.test(n) ? "[ANSI] pic" : "Long", thread_back: i ? 1 : 0, when_written_time: 1790000000 + i, when_imported_time: 1790000000 + i }; });
 	function body(i) { if (!bodies) return "body of post " + i + "\r\n"; if (bodies[i - 1] == "art") return "\x1b[0m\r\n"; if (bodies[i - 1] == "box") return "\xDA\xC4\xBF\r\n"; if (bodies[i - 1] == "wide") return convoRepeatX("w", 75) + "\r\n" + convoRepeatX("v", 75) + "\r\n"; if (bodies[i - 1] == "quote") return "> " + convoRepeatX("q", 70) + "\r\n> end\r\n\r\nmy answer\r\nmore\r\n> " + convoRepeatX("q", 70) + "\r\n\r\nand here\r\n"; if (bodies[i - 1] == "link") return convoRepeatX("word ", 5) + convoRepeatX("L", 65) + " end\r\n"; if (bodies[i - 1] == "tail") return convoRepeatX("L", 70) + " " + convoRepeatX("M", 70) + " short end\r\n"; if (BODY[bodies[i - 1]]) return BODY[bodies[i - 1]].join("\r\n"); if (bodies[i - 1] == "flow") return convoRepeatX("word ", 90) + "\r\n"; if (bodies[i - 1] == "plain") return "just words\r\n"; var s = ""; for (var n = 1; n <= bodies[i - 1]; n++) s += "p" + i + " line " + n + "\r\n"; return s; }
-	function next() { if (!queue.length) throw new Error("the reader wanted more keys than the test gave it"); screens.push(rows.slice()); if (typeof queue[0] == "function") queue.shift()(box); return queue.shift(); }
+	function next() { if (!queue.length) throw new Error("the reader wanted more keys than the test gave it"); screens.push(rows.slice()); if (typeof queue[0] == "function") queue.shift()(box); var k = queue.shift(); if (peeked) peeked--; if (k == "\x1b" && queue[0] && typeof queue[0] == "string") peeked = Math.max(peeked, 1); return k; }
 	function MsgBase() { this.total_msgs = posts.length; this.last_msg = posts.length; }
 	MsgBase.prototype = { open: function () { return true; }, close: function () {}, get_msg_header: function (byOffset, i) { return Object.assign({}, posts[byOffset ? i : i - 1]); },
 		get_msg_index: function (byOffset, i) { return posts[i]; }, get_msg_body: function (byOffset, i) { return body(i); } };
 	function File() { this.exists = false; }
 	File.prototype = { open: function () { return true; }, write: function () {}, close: function () {}, remove: function () {} };
 	var box = vm.createContext({
-		console: { screen_columns: 80, screen_rows: 24, ctrlkey_passthru: "own", term_supports: function () { return !(screen && screen.plain); }, getkey: next, inkey: next, ungetstr: function (s) { queue = s.split("").concat(queue); },
+		console: { screen_columns: 80, screen_rows: 24, ctrlkey_passthru: "own", term_supports: function () { return !(screen && screen.plain); }, getkey: next, inkey: next, ungetkeys: function (s, insert) { s.split("").forEach(function (c) { if (insert === true) queue.unshift(c); else queue.splice(peeked, 0, c); peeked++; }); },
 			print: function (s) { out += s; rows[row] = (rows[row] || "") + s.replace(/\x01./g, ""); }, clear: function () { out += "\f"; }, gotoxy: function (x, y) { if (typeof x == "object") y = x.y; row = y; rows[y] = ""; }, pause: function () {} },
 		base64_decode: function (d) { return d == "broken" ? null : d; }, LOG_WARNING: 4, MSG_ANONYMOUS: 1, bbs: { mods: {}, online: true, sys_status: 5, scan_msgs: function () { stock.push(box.bbs.sys_status + box.console.ctrlkey_passthru); } }, USER_ANSI: 2, argc: (args || []).length, argv: args || [], js: { exec_dir: DIR, terminated: false }, system: { data_dir: "/nowhere/" }, user: { number: 74, alias: "Tester" },
 		msg_area: { grp_list: [{ name: "TestNet", description: "TestNet", sub_list: [sub] }], sub: { test: sub } },
@@ -55,6 +56,12 @@ test("F1 opens the help on every screen and does not go back", function () {
 	assert.strictEqual(r.unused, 0);
 	assert.strictEqual(r.out.split("Conversations v0.9 help").length - 1, 4);
 	assert.ok(r.out.indexOf("body of post 1") > 0 && r.out.indexOf("body of post 2") > 0);
+});
+test("F1 or F2 right after Esc: back one level, then the help or the themes, and no Q that quits", function () {
+	var r = run(["\r", "\r", "\r", "\x1b", F1, "x", "\r", "\x1b", F2, ESC, "q"]);
+	assert.strictEqual(r.unused, 0);
+	assert.strictEqual(r.out.split("Conversations v0.9 help").length - 1, 1);
+	assert.strictEqual(r.out.split("Colour theme").length - 1, 1);
 });
 test("F2 opens the theme picker; Esc closes it and the list is still there", function () {
 	var r = run([F2, ESC, "q"]);

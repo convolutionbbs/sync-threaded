@@ -27,7 +27,8 @@ function titleBar(crumbs) {
 function escapeKey() {
 	var a = console.inkey(K_NOSPIN | K_NOCRLF, 60), b = a == "O" ? console.inkey(K_NOSPIN | K_NOCRLF, 60) : "";
 	if (a == "O" && (b == "P" || b == "Q")) return b == "P" ? "F1" : "F2";
-	if (a) console.ungetstr(a + b);
+	// Back to the front, last one first: after an Esc of its own, the O of an F1 or F2 already waits there (behind it, the Q of F2 would quit).
+	(b + a).split("").forEach(function (key) { console.ungetkeys(key, true); });
 	return "\x1b";
 }
 function status(msg) { put(H(), C.keys + fit(" " + msg, W() - 1)); }
