@@ -19,7 +19,7 @@ var BODY = {
 };
 function run(keys, args, bodies, screen) {
 	// peeked: how many keys at the front Synchronet has already taken in; after an Esc it takes in the next one, and ungetkeys without "insert" adds behind them
-	var peeked = 0, out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
+	var waits = [], peeked = 0, out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
 	var posts = [{ number: 1, attr: 0, type: 0, from: "Ann", to: "All", subject: "Hello", when_written_time: 1790000000, when_imported_time: 1790000000 },
 		{ number: 2, attr: 0, type: 0, from: "Bob", to: "Ann", subject: "Re: Hello", thread_back: 1, when_written_time: 1790000100, when_imported_time: 1790000100 }], stock = [], row = 0, rows = [], screens = [];
 	if (bodies) posts = bodies.map(function (n, i) { return { number: i + 1, attr: 0, type: 0, from: "P" + (i + 1), to: "All", subject: n == "subject" ? convoRepeatX("S", 70) + "end" : /art|plain|box/.test(n) ? "[ANSI] pic" : "Long", thread_back: i ? 1 : 0, when_written_time: 1790000000 + i, when_imported_time: 1790000000 + i }; });
@@ -31,7 +31,7 @@ function run(keys, args, bodies, screen) {
 	function File() { this.exists = false; }
 	File.prototype = { open: function () { return true; }, write: function () {}, close: function () {}, remove: function () {} };
 	var box = vm.createContext({
-		console: { screen_columns: 80, screen_rows: 24, ctrlkey_passthru: "own", term_supports: function () { return !(screen && screen.plain); }, getkey: next, inkey: next, ungetkeys: function (s, insert) { s.split("").forEach(function (c) { if (insert === true) queue.unshift(c); else queue.splice(peeked, 0, c); peeked++; }); },
+		console: { screen_columns: 80, screen_rows: 24, ctrlkey_passthru: "own", term_supports: function () { return !(screen && screen.plain); }, getkey: next, inkey: function (mode, ms) { waits.push(ms); return next(); }, ungetkeys: function (s, insert) { s.split("").forEach(function (c) { if (insert === true) queue.unshift(c); else queue.splice(peeked, 0, c); peeked++; }); },
 			print: function (s) { out += s; rows[row] = (rows[row] || "") + s.replace(/\x01./g, ""); }, clear: function () { out += "\f"; }, gotoxy: function (x, y) { if (typeof x == "object") y = x.y; row = y; rows[y] = ""; }, pause: function () {} },
 		base64_decode: function (d) { return d == "broken" ? null : d; }, LOG_WARNING: 4, MSG_ANONYMOUS: 1, bbs: { mods: {}, online: true, sys_status: 5, scan_msgs: function () { stock.push(box.bbs.sys_status + box.console.ctrlkey_passthru); } }, USER_ANSI: 2, argc: (args || []).length, argv: args || [], js: { exec_dir: DIR, terminated: false }, system: { data_dir: "/nowhere/" }, user: { number: 74, alias: "Tester" },
 		msg_area: { grp_list: [{ name: "TestNet", description: "TestNet", sub_list: [sub] }], sub: { test: sub } },
@@ -48,7 +48,7 @@ function run(keys, args, bodies, screen) {
 	};
 	if (screen && screen.w) { box.console.screen_columns = screen.w; box.console.screen_rows = screen.h; }
 	vm.runInContext(fs.readFileSync(DIR + "convo.js", "latin1").replace(/^"use strict";/m, ""), box, "convo.js");
-	return { out: out.replace(/\x01./g, ""), unused: queue.length, given: left, sub: sub, box: box, screens: screens, stock: stock };
+	return { out: out.replace(/\x01./g, ""), unused: queue.length, given: left, sub: sub, box: box, screens: screens, stock: stock, waits: waits };
 }
 
 test("F1 opens the help on every screen and does not go back", function () {
@@ -56,6 +56,21 @@ test("F1 opens the help on every screen and does not go back", function () {
 	assert.strictEqual(r.unused, 0);
 	assert.strictEqual(r.out.split("Conversations v0.9 help").length - 1, 4);
 	assert.ok(r.out.indexOf("body of post 1") > 0 && r.out.indexOf("body of post 2") > 0);
+});
+test("F1 and F2 as every terminal sends them; other function keys do nothing", function () {
+	[["OP", "OQ"], ["[11~", "[12~"], ["[[A", "[[B"]].forEach(function (codes) {
+		var key = function (c) { return ["\x1b"].concat(c.split("")); };
+		var r = run([key(codes[0]), "x", key(codes[1]), ESC, "\r", "\r", key(codes[1]), ESC, "q"]);
+		assert.strictEqual(r.unused, 0, codes[0]);
+		assert.strictEqual(r.out.split("Conversations v0.9 help").length - 1, 1, codes[0]);
+		assert.strictEqual(r.out.split("Colour theme").length - 1, 2, codes[1]);
+	});
+	["[13~", "[24~", "[1;2P", "OR", "[[C"].forEach(function (c) {
+		var r = run(["\r", "\r", ["\x1b"].concat(c.split("")), "\r", "q"]);
+		assert.ok(r.out.indexOf("body of post 1") > 0 && r.unused === 0, c + " does not go back a level");
+	});
+	assert.deepStrictEqual(run([F2, ESC, "q"]).waits, [60, 1000, 60], "the last key of a code may come late; Esc alone stays quick");
+	assert.strictEqual(run(["\r", ["\x1b", "[", ""], "[", "q"]).unused, 0, "Esc and a [ typed by hand still work");
 });
 test("F1 or F2 right after Esc: back one level, then the help or the themes, and no Q that quits", function () {
 	var r = run(["\r", "\r", "\r", "\x1b", F1, "x", "\r", "\x1b", F2, ESC, "q"]);

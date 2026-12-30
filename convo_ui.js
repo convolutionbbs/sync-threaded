@@ -23,12 +23,21 @@ function titleBar(crumbs) {
 	// A full row colours the one below it too. Lists draw over that; a centred bar may have nothing under it, so it leaves the last cell to put().
 	put(1, C.bar + fit(s, W() - (BAR_CENTER ? 1 : 0)), C.bar);
 }
-// Synchronet decodes the arrow keys but hands F1 (Esc O P) back a piece at a time.
+// Synchronet decodes the arrow keys but hands a function key back a piece at a time. What follows the Esc depends on the terminal:
+// O P (xterm, PuTTY), [ 1 1 ~ (SyncTERM), [ [ A (Linux console).
+var F_KEYS = { "OP": "F1", "[11~": "F1", "[[A": "F1", "OQ": "F2", "[12~": "F2", "[[B": "F2" };
 function escapeKey() {
-	var a = console.inkey(K_NOSPIN | K_NOCRLF, 60), b = a == "O" ? console.inkey(K_NOSPIN | K_NOCRLF, 60) : "";
-	if (a == "O" && (b == "P" || b == "Q")) return b == "P" ? "F1" : "F2";
+	var s = "", k;
+	while (s === "" || /^(O|\[\[|\[[0-9;]*)$/.test(s)) {       // the start of a code, not yet all of it
+		// Synchronet has waited for the rest itself, but takes these two for whole codes: their last key may still be on the line, so wait as long as it does after an Esc
+		k = console.inkey(K_NOSPIN | K_NOCRLF, s == "O" || s == "[[" ? 1000 : 60);
+		if (!k) break;
+		s += k;
+	}
+	if (F_KEYS[s]) return F_KEYS[s];
+	if (/^(O[RS]|\[\[[C-E]|\[[0-9;]*[@-Z\\-~])$/.test(s)) return "";     // another function key: nothing, not an Esc and loose letters
 	// Back to the front, last one first: after an Esc of its own, the O of an F1 or F2 already waits there (behind it, the Q of F2 would quit).
-	(b + a).split("").forEach(function (key) { console.ungetkeys(key, true); });
+	s.split("").reverse().forEach(function (key) { console.ungetkeys(key, true); });
 	return "\x1b";
 }
 function status(msg) { put(H(), C.keys + fit(" " + msg, W() - 1)); }
