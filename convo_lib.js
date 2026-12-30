@@ -257,10 +257,35 @@ function convoSgr(params) {
 	return out;
 }
 
+// Pipe colour codes (Renegade, Mystic, ViSiON/3: |00-|15 text, |16-|23 background) -> Ctrl-A colour codes. A new text
+// colour keeps the background, also one set by a Ctrl-A code before it. Other |nn stay as text.
+var CONVO_PIPE = "kbgcrmyw";
+function convoPipe(s) {
+	var bg = "";
+	return s.replace(/\x01(.)|\|([01]\d|2[0-3])/g, function (m, c, n) {
+		if (c) { if (c == "n") bg = ""; else if (/[0-7]/.test(c)) bg = m; return m; }
+		n = parseInt(n, 10);
+		if (n > 15) return bg = "\x01" + CONVO_FG.indexOf(CONVO_PIPE.charAt(n - 16));
+		return "\x01n" + bg + (n > 7 ? "\x01h" : "") + "\x01" + CONVO_PIPE.charAt(n % 8);
+	});
+}
+
 // Trailing white space off, in linear time: /\s+$/ goes quadratic on a long run that has something after it.
 function convoTrimEnd(s) { var n = s.length; while (n > 0 && /\s/.test(s.charAt(n - 1))) n--; return s.substr(0, n); }
 
-// Message text -> CP437 lines that keep the post's COLOURS (Ctrl-A colour codes; ANSI colours converted) but nothing
+// The same for a line with colour codes: blanks before or between its last codes go, the codes stay. Blanks on a background colour stay.
+function convoTrimLine(s) {
+	var n = s.length;
+	while (n > 0) {
+		if (n > 1 && s.charAt(n - 2) == "\x01") n -= 2;
+		else if (/\s/.test(s.charAt(n - 1))) n--;
+		else break;
+	}
+	var end = s.substr(n);
+	return /\x01[1-7]/.test(convoActive(s.substr(0, n)) + end) ? convoTrimEnd(s) : s.substr(0, n) + end.replace(/\s/g, "");
+}
+
+// Message text -> CP437 lines that keep the post's COLOURS (Ctrl-A colour codes; ANSI and pipe colours converted) but nothing
 // else: no cursor moves, clears, pauses or other control codes. Tabs expanded, blank runs collapsed. Colours carry
 // over line ends the way the BBS shows them, so each line starts with the colour in effect.
 function convoCleanBody(text, isUtf8) {
@@ -269,13 +294,14 @@ function convoCleanBody(text, isUtf8) {
 	s = s.replace(/\x1b\[([0-9;]*)m/g, function (m, p) { return convoSgr(p); });
 	s = s.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "").replace(/\x1b./g, "");
 	s = s.replace(/\x01(.)/g, function (m, c) { return /[nhikrgybmcw0-7]/i.test(c) ? "\x01" + c.toLowerCase() : ""; });
+	s = convoPipe(s);
 	s = s.replace(/\t/g, "   ").replace(/\r\n|\n\r|\r/g, "\n");
-	s = s.replace(/[\x00\x02-\x08\x0b-\x1f\x7f]/g, "").replace(/\x01$/, "");
+	s = s.replace(/[\x00\x02-\x08\x0b-\x1f\x7f]/g, "").replace(/\x01(?=\n|$)/g, "");
 	var raw = s.split("\n"), lines = [], blank = 0, state = "";
 	for (var i = 0; i < raw.length; i++) {
 		var vis = convoTrimEnd(convoVis(raw[i]));
 		if (!vis) { if (lines.length && ++blank <= 1) lines.push(""); }
-		else { blank = 0; lines.push(state + convoTrimEnd(raw[i])); }
+		else { blank = 0; lines.push(convoTrimLine(state + raw[i])); }
 		var codes = raw[i].match(/\x01./g) || [];
 		for (var k = 0; k < codes.length; k++) state = codes[k] == "\x01n" ? "" : (state + codes[k]).slice(-12);
 	}
@@ -562,6 +588,12 @@ function convoAnsiRender(text, isUtf8, dos) {
 		}
 		if (ch == "\x1b") continue;
 		if (ch == "\x01" && !dos) { if (s.charAt(i + 1) != "\x1b") ctrlA(s.charAt(++i)); continue; }   // an ESC is never a Ctrl-A's letter
+		if (ch == "|" && !dos && /^\|([01]\d|2[0-3])/.test(s.substr(i, 3))) {     // a pipe colour code
+			var pn = parseInt(s.substr(i + 1, 2), 10), pc = CONVO_FG.indexOf(CONVO_PIPE.charAt(pn % 8));
+			if (pn > 15) attr[1] = pc; else { attr[0] = pc; attr[2] = pn > 7; }
+			i += 2;
+			continue;
+		}
 		if (ch == "\x1a") break;                   // Ctrl-Z: end of art (a SAUCE record may follow)
 		if (ch == "\r") c = 0;
 		else if (ch == "\n") { r++; c = 0; }

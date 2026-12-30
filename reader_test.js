@@ -165,6 +165,19 @@ test("a list name is in the row colour while something in it is new, dim once al
 	assert.ok(box.listCells(79, true, 1, "Name", []).indexOf("\x01") < 0);
 });
 
+test("pipe colour codes become colours and leave the text", function () {
+	var box = run(["q"]).box, one = function (s) { return box.convoCleanBody(s, false).join("\n"); };
+	assert.strictEqual(box.convoVis(one("|08/|07- |03J0hnny |08| |11BrokenBit|08.|11us|08:|112323 |07-|08/|07")), "/- J0hnny | BrokenBit.us:2323 -/");
+	assert.strictEqual(one("|04red |12bright"), "\x01n\x01rred \x01n\x01h\x01rbright");
+	assert.strictEqual(one("|17|14a|07b"), "\x014\x01n\x014\x01h\x01ya\x01n\x014\x01wb", "the background stays");
+	assert.strictEqual(one("\x01n\x012x|01y\x01n|01z"), "\x01n\x012x\x01n\x012\x01by\x01n\x01n\x01bz", "also a Ctrl-A one, until a reset");
+	assert.strictEqual(one("a | b |5 |24 |99 || c"), "a | b |5 |24 |99 || c");
+	assert.strictEqual(one("|15they   |07\nnext"), "\x01n\x01h\x01wthey\x01n\x01w\n\x01wnext", "no blanks left before the last code");
+	assert.strictEqual(one("a\x01\nb\x01"), "a\nb", "no half code at a line end");
+	assert.strictEqual(one("|17bar  |16"), "\x014bar  \x010", "a coloured bar keeps its blanks");
+	assert.strictEqual(box.convoAnsiRender("\x1b[44mA|12B|16C|99", false).join(), "\x01n\x01w\x014A\x01n\x01h\x01r\x014B\x01n\x01h\x01rC|99", "in ANSI art too");
+});
+
 // Scrolling: every key press moves the text by its lines and nothing else; the highlighted post (its header has the box corner) follows.
 var UP = "\x1e", PGDN = "\x0e", END = "\x05", HOME = "\x02";
 function views(keys, bodies, screen) {

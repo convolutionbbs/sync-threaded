@@ -10,6 +10,7 @@ JavaScript, no build step, runs inside Synchronet for any 80x24 (or larger) ANSI
 - **Networks, areas, conversations, posts.** Counts of new posts at every level; the newest activity comes first.
 - **Threads from reply links**, and from subjects where a network drops the links.
 - **Read marking per post.** Synchronet's own new-message pointer moves up past what was read, so the stock new-message scan stays right.
+- **Colours of a post kept:** Ctrl-A, ANSI and pipe codes (`|00`-`|23`), whether or not the BBS expands Renegade codes itself.
 - **ANSI art drawn inside the conversation**, in colour, and full-screen through the BBS's own display.
 - **Reply and new post** through Synchronet's own `bbs.post_msg()` and the caller's own editor, so network control lines are Synchronet's.
 - **Text wrapped to fit.** Lines another editor wrapped too wide become even paragraphs; quotes keep their level, lists and tables stay.
