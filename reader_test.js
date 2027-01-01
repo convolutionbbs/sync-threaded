@@ -273,9 +273,9 @@ test("line drawing under an [ANSI] subject stays art", function () {
 	assert.strictEqual(views([END], [1, "box"])[1].on, -1);      // art has no box corner in its header
 });
 test("max_posts in modopts.ini sets how many posts are loaded; anything but a whole number above 0 means the default", function () {
-	function first(max) { var r = run(["\r", "q"], ["test"], [1, 1, 1], { max_posts: max }); assert.deepStrictEqual(r.asked, ["convolution/max_posts/"]); return [r.out.indexOf("p1 line 1") > 0, r.out.indexOf("p3 line 1") > 0, r.box.MAX_POSTS]; }
+	function first(max) { var r = run(["\r", "q"], ["test"], [1, 1, 1], { max_posts: max }); assert.deepStrictEqual(r.asked, ["threaded-shell/max_posts/"]); return [r.out.indexOf("p1 line 1") > 0, r.out.indexOf("p3 line 1") > 0, r.box.MAX_POSTS]; }
 	assert.deepStrictEqual(first("2"), [false, true, 2]);
-	assert.deepStrictEqual(first(2), [false, true, 2]);              // as a modopts/convolution.ini file gives it
+	assert.deepStrictEqual(first(2), [false, true, 2]);              // as a modopts/threaded-shell.ini file gives it
 	[undefined, null, "", "0", 0, "-5", "10,000", "all", true].forEach(function (v) { assert.deepStrictEqual(first(v), [true, true, 5000], String(v)); });
 });
 test("the new-message marker never jumps over unread posts older than the 20,000 it looks at", function () {

@@ -39,7 +39,7 @@ and up; one user is `USER = 5`.
 
 Optional, in `ctrl/modopts.ini`:
 
-    [convolution]
+    [threaded-shell]
     max_posts = 5000
 
 `max_posts` is how many of an area's newest posts are loaded; 5000 if it isn't set. Write it without a comma. More posts take longer to open
