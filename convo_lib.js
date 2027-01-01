@@ -75,7 +75,7 @@ function convoNormSubj(s) {
 }
 function convoIsReply(s) { return /^\s*(re|aw|sv)(\^\d+)?\s*:/i.test(String(s || "")); }
 
-var CONVO_MAX_POSTS = 2000;  // newest posts loaded per area (a 30,000-post area took 3-4 s in full)
+var CONVO_MAX_POSTS = 5000;  // newest posts loaded per area (5,000 take 0.5-1 s, a 30,000-post area 3-4 s in full)
 
 // When a post counts as "active": written date, unless that's in the future or far after it arrived
 // (broken clocks: some posts claim 2033/2037) - then the arrival date.
@@ -135,32 +135,52 @@ function convoBuildThreads(hdrs, scanPtr) {
 		members[r].push(hdrs[i]);
 	}
 	roots.sort(function (a, b) { return a.t - b.t || a.number - b.number; });
-	var bySubj = {}, groups = [], WIN = CONVO_SUBJ_DAYS * 86400;
+	// Conversations by subject key, and by poster: without the second, an area where a robot posts thousands of
+	// files under one subject compares every post with every other (12 s for 5,000 posts).
+	// The prefixes keep a subject or name like "constructor" from hitting a built-in property.
+	var bySubj = {}, byPoster = {}, groups = [], WIN = CONVO_SUBJ_DAYS * 86400;
 	function keysOf(subj) {
 		var k = convoNormSubj(subj);
-		return k.length >= CONVO_PREFIX ? [k, "\x01" + k.substr(0, CONVO_PREFIX)] : [k];
+		return k.length >= CONVO_PREFIX ? ["=" + k, "^" + k.substr(0, CONVO_PREFIX)] : ["=" + k];
 	}
-	function addKeys(g, subj) {
-		var ks = keysOf(subj);
-		for (var q = 0; q < ks.length; q++) {
-			var l = bySubj[ks[q]] || (bySubj[ks[q]] = []);
-			if (l.indexOf(g) < 0) l.push(g);
+	function nameOf(s) { return "@" + String(s || "").toLowerCase(); }
+	// g.who: each poster's latest post in the conversation. g.keys: its subject keys, with its place in each list.
+	function notePosters(g, mem) {
+		for (var j = 0; j < mem.length; j++) {
+			var w = nameOf(mem[j].from);
+			if (!g.who[w]) (byPoster[w] || (byPoster[w] = [])).push(g);
+			if (!g.who[w] || mem[j].t >= g.who[w].t) g.who[w] = mem[j];
 		}
+	}
+	function noteKeys(g, mem) {
+		for (var j = 0; j < mem.length; j++) {
+			var ks = keysOf(mem[j].subject);
+			for (var q = 0; q < ks.length; q++) {
+				if (g.keys[ks[q]] !== undefined) continue;
+				var l = bySubj[ks[q]] || (bySubj[ks[q]] = []);
+				g.keys[ks[q]] = l.length;
+				l.push(g);
+			}
+		}
+	}
+	// Conversations with this subject key that the poster wrote in, in the order of the subject's list.
+	function withPoster(key, w) {
+		var l = bySubj[key] || [], m = byPoster[w] || [];
+		if (l.length <= m.length) return l.filter(function (g) { return g.who[w]; });
+		return m.filter(function (g) { return g.keys[key] !== undefined; }).sort(function (a, b) { return a.keys[key] - b.keys[key]; });
 	}
 	function gap(g, t) { return t < g.firstT ? g.firstT - t : (t > g.lastT ? t - g.lastT : 0); }
 	function place(rt) {
 		var mem = members[rt.number], firstT = rt.t, lastT = rt.t, j, q;
 		for (j = 0; j < mem.length; j++) { if (mem[j].t > lastT) lastT = mem[j].t; if (mem[j].t < firstT) firstT = mem[j].t; }
-		var to = String(rt.to || "").toLowerCase(), isRe = convoIsReply(rt.subject), best = null, byTo = null;
+		var to = nameOf(rt.to), isRe = convoIsReply(rt.subject), best = null, byTo = null;
 		var ks = keysOf(rt.subject), cands = [];
-		for (q = 0; q < ks.length; q++) if (bySubj[ks[q]]) cands = cands.concat(bySubj[ks[q]]);
+		// without "Re:" only a conversation the addressee posted in counts
+		for (q = 0; q < ks.length; q++) cands = cands.concat(isRe ? bySubj[ks[q]] || [] : withPoster(ks[q], to));
 		for (q = 0; q < cands.length; q++) {
 			var g = cands[q];
 			if (gap(g, rt.t) >= WIN) continue;
-			var who = null;
-			for (j = 0; j < g.posts.length; j++)
-				if (String(g.posts[j].from || "").toLowerCase() == to && (!who || g.posts[j].t >= who.t)) who = g.posts[j];
-			if (!isRe && !who) continue;
+			var who = g.who[to] || null;
 			// prefer a conversation where the addressee posted, then the one closest in time
 			if (!best || (who && !byTo) || (!!who == !!byTo && gap(g, rt.t) < gap(best, rt.t))) { best = g; byTo = who; }
 		}
@@ -169,12 +189,12 @@ function convoBuildThreads(hdrs, scanPtr) {
 			best.posts = best.posts.concat(mem);
 			if (lastT > best.lastT) best.lastT = lastT;
 			if (firstT < best.firstT) best.firstT = firstT;
-			for (j = 0; j < mem.length; j++) addKeys(best, mem[j].subject);
+			notePosters(best, mem); noteKeys(best, mem);
 			return true;
 		}
-		var ng = { root: rt, posts: mem.slice(), firstT: firstT, lastT: lastT };
+		var ng = { root: rt, posts: mem.slice(), firstT: firstT, lastT: lastT, who: {}, keys: {} };
 		groups.push(ng);
-		for (j = 0; j < mem.length; j++) addKeys(ng, mem[j].subject);
+		notePosters(ng, mem); noteKeys(ng, mem);
 		return true;
 	}
 	for (i = 0; i < roots.length; i++) place(roots[i]);
@@ -182,21 +202,20 @@ function convoBuildThreads(hdrs, scanPtr) {
 	for (i = 0; i < groups.length; i++) {
 		var gr = groups[i];
 		if (!convoIsReply(gr.root.subject)) continue;
-		var ks2 = keysOf(gr.root.subject), to2 = String(gr.root.to || "").toLowerCase(), into = null, intoWho = null;
+		var ks2 = keysOf(gr.root.subject), to2 = nameOf(gr.root.to), into = null, intoWho = null;
 		for (q = 0; q < ks2.length; q++) {
 			var l2 = bySubj[ks2[q]] || [];
 			for (var c = 0; c < l2.length; c++) {
 				var o = l2[c];
 				if (o == gr || o.merged || convoIsReply(o.root.subject) || gap(o, gr.root.t) >= WIN) continue;
-				var w2 = null;
-				for (j = 0; j < o.posts.length; j++)
-					if (String(o.posts[j].from || "").toLowerCase() == to2 && (!w2 || o.posts[j].t >= w2.t)) w2 = o.posts[j];
+				var w2 = o.who[to2] || null;
 				if (!into || (w2 && !intoWho) || (!!w2 == !!intoWho && gap(o, gr.root.t) < gap(into, gr.root.t))) { into = o; intoWho = w2; }
 			}
 		}
 		if (!into) continue;
 		par[gr.root.number] = (intoWho || into.root).number; how[gr.root.number] = "subject";
 		into.posts = into.posts.concat(gr.posts);
+		notePosters(into, gr.posts);
 		if (gr.lastT > into.lastT) into.lastT = gr.lastT;
 		if (gr.firstT < into.firstT) into.firstT = gr.firstT;
 		gr.merged = true;

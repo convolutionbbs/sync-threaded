@@ -44,7 +44,7 @@ and up; one user is `USER = 5`.
 
 ## Limits
 
-- It loads the newest 2,000 posts of an area.
+- It loads the newest 5,000 posts of an area, which takes up to about a second. Older posts stay in the message base but are not shown. To change the number, edit `CONVO_MAX_POSTS` near the top of `convo_lib.js`.
 - Callers with a screen under 80x24 or without ANSI get Synchronet's own message reader instead.
 - No search yet.
 - The first screen counts every area, which takes a few seconds on a BBS with hundreds of them.

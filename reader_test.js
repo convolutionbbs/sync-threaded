@@ -271,3 +271,25 @@ test("a plain reply to an art post is shown as text, in its box", function () {
 test("line drawing under an [ANSI] subject stays art", function () {
 	assert.strictEqual(views([END], [1, "box"])[1].on, -1);      // art has no box corner in its header
 });
+function threads(posts) {      // posts: [from, to, subject]; returns each conversation's post numbers
+	var box = run(["q"], ["test"]).box;
+	return Array.from(box.convoBuildThreads(posts.map(function (p, i) { return { number: i + 1, from: p[0], to: p[1], subject: p[2], t: 1790000000 + i * 60 }; }), 0))
+		.map(function (t) { return Array.from(t.posts, function (p) { return p.number; }).join(); }).sort();
+}
+test("subject matching: Re: joins, a repeated ad does not, a post to someone who wrote there does", function () {
+	assert.deepStrictEqual(threads([["Ann", "All", "Hello"], ["Ann", "All", "Hello"], ["Bob", "Ann", "Re: Hello"], ["Cid", "BOB", "Hello"]]), ["1", "2,3,4"]);
+});
+test("a subject or name that is a built-in property is an ordinary one", function () {
+	["constructor", "__proto__", "toString"].forEach(function (s) {
+		assert.deepStrictEqual(threads([[s, "All", s], ["Bob", s, "Re: " + s], ["Ann", "All", "Other"]]), ["1,2", "3"]);
+	});
+});
+test("thousands of posts are looked up, not compared with each other: one robot subject, or many subjects and posters in one conversation", function () {
+	[function () { return ["Robot", "New files"]; }, function (i) { return ["P" + i % 50, "Re: New files in area number " + i]; }].forEach(function (make, n) {
+		var reads = 0, box = run(["q"], ["test"]).box, posts = [], N = 3000, t0 = Date.now();
+		for (var i = 1; i <= N; i++) (function (p) { posts.push(Object.defineProperty({ number: i, to: "All", subject: p[1], t: 1790000000 + i }, "from", { get: function () { reads++; return p[0]; } })); })(make(i));
+		assert.strictEqual(box.convoBuildThreads(posts, 0).length, n ? 1 : N);
+		assert.ok(reads < N * 10, reads + " reads");          // a few per post; comparing all takes millions
+		assert.ok(Date.now() - t0 < 2000, "too slow");        // about 0.05 s; posts x subjects x posters took over 5 s
+	});
+});
