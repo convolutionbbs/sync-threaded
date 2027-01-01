@@ -19,7 +19,7 @@ var BODY = {
 };
 function run(keys, args, bodies, screen) {
 	// peeked: how many keys at the front Synchronet has already taken in; after an Esc it takes in the next one, and ungetkeys without "insert" adds behind them
-	var waits = [], peeked = 0, out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
+	var asked = [], waits = [], peeked = 0, out = "", queue = [].concat.apply([], keys), left = queue.length, sub = { code: "test", name: "Test Area", can_read: true, can_post: false, grp_index: 0, scan_ptr: 0, last_read: 0 };
 	var posts = [{ number: 1, attr: 0, type: 0, from: "Ann", to: "All", subject: "Hello", when_written_time: 1790000000, when_imported_time: 1790000000 },
 		{ number: 2, attr: 0, type: 0, from: "Bob", to: "Ann", subject: "Re: Hello", thread_back: 1, when_written_time: 1790000100, when_imported_time: 1790000100 }], stock = [], row = 0, rows = [], screens = [];
 	if (bodies) posts = bodies.map(function (n, i) { return { number: i + 1, attr: 0, type: 0, from: "P" + (i + 1), to: "All", subject: n == "subject" ? convoRepeatX("S", 70) + "end" : /art|plain|box/.test(n) ? "[ANSI] pic" : "Long", thread_back: i ? 1 : 0, when_written_time: 1790000000 + i, when_imported_time: 1790000000 + i }; });
@@ -43,12 +43,13 @@ function run(keys, args, bodies, screen) {
 	box.load = function (scope, file) {
 		if (scope == "graphic.js") { box.Graphic = function (w, h) { this.MSG = ""; for (var y = 0; y < h; y++) this.MSG += "\x01h\x01b" + (screen.avatars == "odd" ? "\x0e\x0b\xff\x01A@@@@@" : "@@@@@@@@@") + y + "\x01N\r\n"; }; return; }
 		if (file == "avatar_lib.js") return { options: {}, size: 120, read: function () { if (screen && screen.avatars == "throws") throw new Error("bad file"); return screen && screen.avatars ? { data: screen.avatars == "broken" ? "broken" : screen.avatars == "short" ? "x" : convoRepeatX("x", 120) } : null; }, is_enabled: function (a) { return !!a; } };
+		if (file == "modopts.js") { asked.push([].slice.call(arguments, 2).join("/")); return screen && screen.max_posts; }
 		if (typeof scope == "object") return { get: function (a, b, d) { return d; }, set: function () {} };      // userprops.js
 		vm.runInContext(fs.readFileSync(scope, "latin1").replace(/^"use strict";/m, ""), box, scope);
 	};
 	if (screen && screen.w) { box.console.screen_columns = screen.w; box.console.screen_rows = screen.h; }
 	vm.runInContext(fs.readFileSync(DIR + "convo.js", "latin1").replace(/^"use strict";/m, ""), box, "convo.js");
-	return { out: out.replace(/\x01./g, ""), unused: queue.length, given: left, sub: sub, box: box, screens: screens, stock: stock, waits: waits };
+	return { out: out.replace(/\x01./g, ""), unused: queue.length, given: left, sub: sub, box: box, screens: screens, stock: stock, waits: waits, asked: asked };
 }
 
 test("F1 opens the help on every screen and does not go back", function () {
@@ -270,6 +271,22 @@ test("a plain reply to an art post is shown as text, in its box", function () {
 });
 test("line drawing under an [ANSI] subject stays art", function () {
 	assert.strictEqual(views([END], [1, "box"])[1].on, -1);      // art has no box corner in its header
+});
+test("max_posts in modopts.ini sets how many posts are loaded; anything but a whole number above 0 means the default", function () {
+	function first(max) { var r = run(["\r", "q"], ["test"], [1, 1, 1], { max_posts: max }); assert.deepStrictEqual(r.asked, ["convolution/max_posts/"]); return [r.out.indexOf("p1 line 1") > 0, r.out.indexOf("p3 line 1") > 0, r.box.MAX_POSTS]; }
+	assert.deepStrictEqual(first("2"), [false, true, 2]);
+	assert.deepStrictEqual(first(2), [false, true, 2]);              // as a modopts/convolution.ini file gives it
+	[undefined, null, "", "0", 0, "-5", "10,000", "all", true].forEach(function (v) { assert.deepStrictEqual(first(v), [true, true, 5000], String(v)); });
+});
+test("the new-message marker never jumps over unread posts older than the 20,000 it looks at", function () {
+	var box = run(["q"], ["test"]).box;
+	function advance(total, read) {
+		box.MsgBase = function () { this.total_msgs = total; }; box.MsgBase.prototype = { open: function () { return true; }, close: function () {}, get_msg_index: function (byOffset, i) { return { number: i + 1, attr: 0 }; } };
+		var r = Object.create(box.ConvoReads.prototype); r.sets = { test: {} }; r.sets.test[read] = true;
+		return r.advance("test", 0);
+	}
+	assert.strictEqual(advance(30000, 10001), 0);       // 10001 is the oldest of the newest 20,000
+	assert.strictEqual(advance(20000, 1), 1);
 });
 function threads(posts) {      // posts: [from, to, subject]; returns each conversation's post numbers
 	var box = run(["q"], ["test"]).box;

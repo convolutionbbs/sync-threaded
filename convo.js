@@ -12,6 +12,9 @@ var TOP = SHELL ? 2 : 0;
 var HOME = SHELL ? SHELL.home : js.exec_dir;
 load(HOME + "convo_lib.js");
 load(HOME + "convo_ui.js");
+// max_posts in [convolution] of modopts.ini; read as text, so "10,000" is refused (the default applies) and not taken as 10
+var MAX_POSTS = load({}, "modopts.js", "convolution", "max_posts", "");
+MAX_POSTS = /^\s*[1-9]\d*\s*$/.test(String(MAX_POSTS)) ? Number(MAX_POSTS) : CONVO_MAX_POSTS;
 
 var VERSION = "0.9 (prototype: themes, reply, ANSI, marks read, shell tab)";
 load(HOME + "convo_themes.js");
@@ -314,7 +317,7 @@ function threadListScreen(g, a) {
 	}; }
 	while (!quit) {
 		status("Loading " + a.sub.name + " ...");
-		var hdrs = convoLoadHeaders(code);
+		var hdrs = convoLoadHeaders(code, MAX_POSTS);
 		if (!hdrs) { status("Can't open " + a.sub.name + " - press a key"); getKey(); return; }
 		threads = convoBuildThreads(hdrs, 0);
 		recount(code, threads);

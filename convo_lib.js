@@ -75,7 +75,7 @@ function convoNormSubj(s) {
 }
 function convoIsReply(s) { return /^\s*(re|aw|sv)(\^\d+)?\s*:/i.test(String(s || "")); }
 
-var CONVO_MAX_POSTS = 5000;  // newest posts loaded per area (5,000 take 0.5-1 s, a 30,000-post area 3-4 s in full)
+var CONVO_MAX_POSTS = 5000;  // newest posts loaded per area unless modopts.ini says otherwise (5,000 take 0.5-1 s, a 30,000-post area 3-4 s in full)
 
 // When a post counts as "active": written date, unless that's in the future or far after it arrived
 // (broken clocks: some posts claim 2033/2037) - then the arrival date.
@@ -491,6 +491,7 @@ ConvoReads.prototype.advance = function (code, ptr) {
 		nums.push(ix);
 	}
 	mb.close();
+	if (i >= 0 && nums.length >= 20000) return ptr;   // older unread posts were not looked at: the marker must not jump them
 	for (var k = nums.length - 1; k >= 0; k--) {
 		var x = nums[k];
 		if (!(x.attr & MSG_DELETE) && !set[x.number]) break;

@@ -35,6 +35,18 @@ To put it on a key of the stock command shell instead, copy `exec/default.js` to
 It works from each caller's next logon. An `ars: '...'` in that line limits who can use it. In an access string, `USER 5` means user 5
 and up; one user is `USER = 5`.
 
+## Settings
+
+Optional, in `ctrl/modopts.ini`:
+
+    [convolution]
+    max_posts = 5000
+
+`max_posts` is how many of an area's newest posts are loaded; 5000 if it isn't set. Write it without a comma. More posts take longer to open
+and more memory for each caller. A change works the next time a caller opens the reader, without a recycle, and updating the program files leaves it alone.
+
+The counts of new posts cover older posts too, so with a low number an area can keep showing new posts the caller can't open there.
+
 ## What it writes
 
 - `data/convo/NNNN.json`: posts a caller has read above their new-message pointer. Removed when it is empty.
@@ -44,7 +56,7 @@ and up; one user is `USER = 5`.
 
 ## Limits
 
-- It loads the newest 5,000 posts of an area, which takes up to about a second. Older posts stay in the message base but are not shown. To change the number, edit `CONVO_MAX_POSTS` near the top of `convo_lib.js`.
+- It loads the newest 5,000 posts of an area, which takes up to about a second. Older posts stay in the message base but are not shown. See `max_posts` under Settings.
 - Callers with a screen under 80x24 or without ANSI get Synchronet's own message reader instead.
 - No search yet.
 - The first screen counts every area, which takes a few seconds on a BBS with hundreds of them.
